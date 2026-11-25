@@ -1,13 +1,36 @@
 # Named missions — fired by scheduler/runner.ts on cron.
 # Each mission enqueues a message to the target agent via the bridge queue.
+#
+# SILVER-PLATTER PRINCIPLE (Mark Kashef): missions should READ from
+# pre-aggregated summaries (daily_agent_summary, weekly_finance_summary), not
+# re-aggregate raw rows on every fire. The aggregator below populates them
+# nightly so the morning_brief mission can SELECT 5 rows instead of scanning
+# hundreds of hive_mind entries.
 
 missions:
+  # ---- Silver-platter aggregator ----
+  # Runs first, before any consuming mission, so morning_brief reads fresh data.
+  - name: nightly_aggregator
+    schedule: "55 23 * * *"       # 23:55 daily — last thing before the new day
+    agent: ops
+    prompt: |
+      Run `python -m scheduler.aggregator --since 2d` and report only failures.
+      This populates `daily_agent_summary` for today + yesterday so the morning
+      missions can SELECT instead of re-aggregating from hive_mind.
+
   - name: morning_brief
     schedule: "0 7 * * *"         # 07:00 daily
     agent: main
     prompt: |
-      Pull today's calendar + unread Gmail (last 12h) + overnight hive_mind summary.
-      Deliver a 5-bullet morning brief via Telegram.
+      Read TODAY'S silver platter (no API pulls):
+        SELECT date, agent, turns, cost_usd, top_action, sample_prompt
+          FROM daily_agent_summary
+         WHERE date = date('now', 'localtime')
+            OR date = date('now', '-1 day', 'localtime')
+         ORDER BY date DESC, turns DESC;
+      Pull today's calendar + unread Gmail (last 12h) for the OTHER half of the
+      brief. Deliver a 5-bullet morning brief via Telegram, with one bullet
+      reserved for "yesterday's busiest agent" sourced from the silver platter.
 
   - name: inbox_triage
     schedule: "0 9,13,17 * * *"   # 3x daily
@@ -21,6 +44,11 @@ missions:
     prompt: |
       Produce weekly financial summary: income, expenses, net, top 5 categories,
       anomalies, recommended actions. Reference hive_mind for context.
+
+      SILVER-PLATTER WRITE: After producing the narrative, INSERT OR REPLACE
+      into weekly_finance_summary (week_start, income_usd, expenses_usd,
+      net_usd, top_categories, anomalies, narrative, computed_at, computed_by)
+      so future agents can read your work without re-pulling Quicken.
 
   - name: research_digest
     schedule: "0 18 * * 5"        # Friday 18:00

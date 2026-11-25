@@ -99,6 +99,79 @@ export default function memoryRoute(db: Database.Database) {
     return c.json({ rows });
   });
 
+  // Unified memories list — Importance / Salience / Recent + Pinned / Insights filters.
+  // ?sort=importance|salience|recent  (default importance)
+  // ?filter=pinned|insights|all       (default all)
+  // ?agent=<id>                       (optional)
+  // ?q=<text>                         (optional contains-match on content)
+  // ?limit=<n>                        (default 100, max 300)
+  //
+  // Tolerant of missing salience/tags columns (migration may not have run).
+  app.get("/list", (c) => {
+    const sort   = (c.req.query("sort")   ?? "importance").toLowerCase();
+    const filter = (c.req.query("filter") ?? "all").toLowerCase();
+    const agent  = c.req.query("agent");
+    const q      = (c.req.query("q") ?? "").trim();
+    const limit  = Math.min(Number(c.req.query("limit") ?? 100), 300);
+
+    const cols = (db.prepare(`PRAGMA table_info(memories)`).all() as Array<{ name: string }>)
+      .map(r => r.name);
+    const hasSalience = cols.includes("salience");
+    const hasTags     = cols.includes("tags");
+
+    // Inline salience expression when the column doesn't exist yet — half-life 14 days.
+    const salienceExpr = hasSalience
+      ? "salience"
+      : "(importance * (1.0 / (1.0 + ((strftime('%s','now') - created_at) / 86400.0) / 14.0)))";
+
+    if (filter === "insights") {
+      // Insights live in their own table — different shape.
+      const rows = db
+        .prepare(
+          `SELECT id, agent, observation AS content, confidence AS importance,
+                  ${hasSalience ? "0" : "0"} AS salience,
+                  '[]' AS tags, 'insight' AS kind, created_at
+             FROM insights
+             ${agent ? "WHERE agent = ?" : ""}
+             ORDER BY created_at DESC
+             LIMIT ?`,
+        )
+        .all(...(agent ? [agent, limit] : [limit]));
+      return c.json({ rows, sort, filter });
+    }
+
+    const where: string[] = [];
+    const params: any[] = [];
+    if (filter === "pinned") {
+      where.push(`id IN (
+        SELECT m.id FROM memories m
+        JOIN pinned p ON p.scope = 'global' OR p.scope = m.agent
+      )`);
+    }
+    if (agent) { where.push("agent = ?"); params.push(agent); }
+    if (q)     { where.push("content LIKE ?"); params.push(`%${q}%`); }
+
+    let order = "importance DESC";
+    if (sort === "salience") order = `${salienceExpr} DESC`;
+    else if (sort === "recent") order = "created_at DESC";
+
+    const sql = `
+      SELECT id, agent, content, kind, importance, created_at, last_seen_at,
+             ${salienceExpr} AS salience,
+             ${hasTags ? "tags" : "'[]'"} AS tags,
+             EXISTS (
+               SELECT 1 FROM pinned p
+               WHERE p.scope = 'global' OR p.scope = memories.agent
+             ) AS is_pinned
+        FROM memories
+        ${where.length ? "WHERE " + where.join(" AND ") : ""}
+        ORDER BY ${order}
+        LIMIT ?
+    `;
+    const rows = db.prepare(sql).all(...params, limit);
+    return c.json({ rows, sort, filter, has_salience_column: hasSalience });
+  });
+
   // Today's hive turn counts (used for Turns Today dashboard stat).
   app.get("/today", (c) => {
     const startOfDay = Math.floor(new Date().setHours(0, 0, 0, 0) / 1000);

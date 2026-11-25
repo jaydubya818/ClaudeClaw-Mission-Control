@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>War Room — ClaudeClaw</title>
+<link rel="stylesheet" href="/theme.css" onerror="this.remove()" />
+<style>
+  /* Self-contained fallbacks if theme.css isn't served (warroom on :7860 vs dashboard on :3141) */
+  :root {
+    --bg: #0a0b10; --panel: #11131a; --panel-2: #161922; --panel-3: #1c2030;
+    --border: #1d2030; --border-2: #262a3c; --border-3: #353a52;
+    --text: #e6e9f0; --text-soft: #c7cdde; --muted: #8b93a7; --muted-2: #5b6378;
+    --accent: #8b7cff; --accent-2: #b388ff;
+    --info: #4aa3ff;
+    --ok: #3ddc97; --warn: #f5b041; --err: #ff6b6b;
+    --radius: 8px; --radius-lg: 12px;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", sans-serif;
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 var(--font-sans); }
+
+  .page { max-width: 1100px; margin: 0 auto; padding: 32px 28px 60px; }
+
+  .head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .head .back { color: var(--muted); cursor: pointer; padding: 4px 8px; border-radius: 6px; text-decoration: none; }
+  .head .back:hover { background: var(--panel-2); color: var(--text); }
+  .head h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  .head .pill {
+    margin-left: 12px; padding: 3px 10px;
+    background: rgba(61,220,151,0.10); color: var(--ok);
+    border: 1px solid rgba(61,220,151,0.25);
+    border-radius: 999px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+  }
+
+  .lede {
+    color: var(--text-soft); font-size: 14px; max-width: 720px;
+    margin: 8px 0 26px; line-height: 1.55;
+  }
+
+  .grid {
+    display: grid; gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+
+  .tile {
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 22px 22px 24px;
+    background: linear-gradient(180deg, var(--panel) 0%, var(--panel-2) 100%);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    cursor: pointer; text-decoration: none; color: inherit;
+    transition: transform 180ms var(--ease-out), border-color 180ms, box-shadow 180ms;
+    position: relative;
+    min-height: 160px;
+  }
+  .tile:hover {
+    border-color: var(--border-3);
+    transform: translateY(-1px);
+    box-shadow: 0 8px 28px rgba(139,124,255,0.10);
+  }
+  .tile .ico {
+    width: 38px; height: 38px; border-radius: 9px;
+    background: rgba(74,163,255,0.10);
+    color: var(--info);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+  .tile h3 { margin: 0; font-size: 17px; font-weight: 600; }
+  .tile p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+  .tile .corner {
+    position: absolute; top: 14px; right: 14px;
+    color: var(--muted-2); font-size: 11px;
+    text-transform: uppercase; letter-spacing: .06em;
+  }
+
+  /* Tint each tile's icon by category */
+  .tile.voice    .ico { background: rgba(255,122,192,0.10); color: #ff7ac0; }
+  .tile.text     .ico { background: rgba(74,163,255,0.10);  color: #4aa3ff; }
+  .tile.meeting  .ico { background: rgba(56,189,248,0.10);  color: #38bdf8; }
+  .tile.cfg      .ico { background: rgba(245,176,65,0.10);  color: #f5b041; }
+  .tile.roster   .ico { background: rgba(110,231,183,0.10); color: #6ee7b7; }
+  .tile.classic  .ico { background: rgba(139,124,255,0.10); color: #b388ff; }
+
+  .tile.disabled { opacity: 0.6; cursor: not-allowed; }
+  .tile.disabled:hover { transform: none; box-shadow: none; }
+
+  .footer { color: var(--muted-2); font-size: 12px; margin-top: 28px; text-align: center; }
+  .footer code { background: var(--panel-2); padding: 2px 6px; border-radius: 4px; font-size: 11px; }
+</style>
+</head>
+<body>
+<main class="page">
+
+  <div class="head">
+    <a href="/" class="back" title="Back">←</a>
+    <h1>War Room</h1>
+    <span class="pill" id="status-pill">checking…</span>
+  </div>
+
+  <p class="lede">
+    Pull all agents into one conversation. Voice rooms speak in real-time via Pipecat + Gemini Live.
+    Text rooms work async with full transcript and per-agent pinning.
+  </p>
+
+  <div class="grid">
+
+    <a class="tile voice" href="/voice.html" data-stub="voice">
+      <div class="ico">🎙</div>
+      <h3>Voice</h3>
+      <p>Live voice meeting with all agents in the same Gemini Live session. Pin one agent for direct mode, or use auto-routing.</p>
+      <span class="corner">⌘1</span>
+    </a>
+
+    <a class="tile text" href="/text-mode.html">
+      <div class="ico">💬</div>
+      <h3>Text</h3>
+      <p>Threaded text meeting with full transcript, agent intervener routing, and SSE streaming. Async-friendly.</p>
+      <span class="corner">⌘2</span>
+    </a>
+
+    <a class="tile meeting" href="/meetings.html" data-stub="meetings">
+      <div class="ico">📹</div>
+      <h3>Live Meetings</h3>
+      <p>Send an agent into a Google Meet via Pika, or create a Daily.co room. Active sessions and history.</p>
+      <span class="corner">⌘3</span>
+    </a>
+
+    <a class="tile cfg" href="/voice-config.html" data-stub="voice-config">
+      <div class="ico">🎚</div>
+      <h3>Voice config</h3>
+      <p>Per-agent Gemini Live voice picker. Used to be its own tab; now lives here under War Room.</p>
+      <span class="corner">⌘4</span>
+    </a>
+
+    <a class="tile roster" href="/standup-roster.html" data-stub="standup-roster">
+      <div class="ico">👥</div>
+      <h3>Standup roster</h3>
+      <p>Pick which agents run /standup and /discuss, in what order, and how many speak per turn.</p>
+      <span class="corner">⌘5</span>
+    </a>
+
+    <a class="tile classic" href="/index.html">
+      <div class="ico">↗</div>
+      <h3>Open in classic</h3>
+      <p>Voice and text War Room pages from the legacy dashboard, served by the same backend.</p>
+      <span class="corner">⌘6</span>
+    </a>
+
+  </div>
+
+  <div class="footer">
+    Served from <code>localhost:3141</code>. Internal services proxied automatically — you don't need to know the ports.
+  </div>
+
+</main>
+
+<script>
+// Health-check the war room server so the user sees red/green at a glance.
+async function checkHealth() {
+  const pill = document.getElementById('status-pill');
+  try {
+    // Try the warroom server first (we may be served from it), then fall back.
+    const r = await fetch('/health', { cache: 'no-store' }).catch(() => null);
+    if (r && r.ok) { pill.textContent = 'running'; pill.style.color = '#3ddc97'; return; }
+    const r2 = await fetch('/api/warroom/health', { cache: 'no-store' }).catch(() => null);
+    if (r2 && r2.ok) { pill.textContent = 'running'; pill.style.color = '#3ddc97'; return; }
+    throw new Error('no health endpoint');
+  } catch {
+    pill.textContent = 'stub mode';
+    pill.style.color = '#f5b041';
+    pill.style.borderColor = 'rgba(245,176,65,0.25)';
+    pill.style.background = 'rgba(245,176,65,0.10)';
+  }
+}
+checkHealth();
+
+// Mark stubbed routes with an inline note so clicks don't 404 silently.
+document.querySelectorAll('.tile[data-stub]').forEach(t => {
+  t.addEventListener('click', async (e) => {
+    const href = t.getAttribute('href');
+    try {
+      const head = await fetch(href, { method: 'HEAD' });
+      if (head.ok) return; // page exists, let the link work
+    } catch {}
+    e.preventDefault();
+    t.classList.add('disabled');
+    const note = document.createElement('div');
+    note.style.cssText = 'color:var(--warn);font-size:12px;margin-top:6px';
+    note.textContent = `${href} not yet served — TODO: add this route to apps/warroom/server.py`;
+    if (!t.querySelector('.todo-note')) {
+      note.className = 'todo-note';
+      t.appendChild(note);
+    }
+  });
+});
+
+// ⌘1-6 keyboard shortcuts
+document.addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey)) return;
+  const tile = document.querySelectorAll('.tile')[parseInt(e.key, 10) - 1];
+  if (tile) { e.preventDefault(); tile.click(); }
+});
+</script>
+</body>
+</html>

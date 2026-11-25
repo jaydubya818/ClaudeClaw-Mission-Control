@@ -45,6 +45,14 @@ log("bridge up", { allowed: [...ALLOWED] });
 import { createServer } from "node:http";
 const INTERNAL_PORT = Number(process.env.BRIDGE_INTERNAL_PORT ?? 3142);
 createServer(async (req, res) => {
+  // GET /health  — used by the dashboard's /api/bridge/health proxy probe.
+  // GET /        — same payload, lets a bare bridge:// URL also pass health checks.
+  if (req.method === "GET" && (req.url === "/health" || req.url === "/" || req.url === "/healthz")) {
+    res.writeHead(200, { "content-type": "application/json" })
+       .end(JSON.stringify({ ok: true, service: "bridge", port: INTERNAL_PORT, allowed_count: ALLOWED.size }));
+    return;
+  }
+
   let body = "";
   for await (const chunk of req) body += chunk;
 
@@ -320,11 +328,11 @@ async function loadAgentSystem(agent: AgentName): Promise<string> {
   }
 }
 
-function writeHive(agent: AgentName, prompt: string, reply: string) {
+function writeHive(agent: AgentName, prompt: string, reply: string, action: string = "agent_turn") {
   db.prepare(
-    `INSERT INTO hive_mind (agent, prompt, reply, created_at)
-     VALUES (?, ?, ?, strftime('%s', 'now'))`,
-  ).run(agent, prompt.slice(0, 2000), reply.slice(0, 4000));
+    `INSERT INTO hive_mind (agent, prompt, reply, action, created_at)
+     VALUES (?, ?, ?, ?, strftime('%s', 'now'))`,
+  ).run(agent, prompt.slice(0, 2000), reply.slice(0, 4000), action);
 }
 
 // A1 — write per-turn usage so dashboard /api/usage reflects real cost.

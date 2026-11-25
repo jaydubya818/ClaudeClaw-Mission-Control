@@ -86,6 +86,12 @@ def healthz():
     return {"ok": True, "model": MODEL, "agents": list(VOICES.keys())}
 
 
+# Alias so the dashboard's /api/warroom/health proxy works without rewriting.
+@app.get("/health")
+def health():
+    return healthz()
+
+
 
 class Session:
     """One browser WS <-> one Gemini Live WS."""

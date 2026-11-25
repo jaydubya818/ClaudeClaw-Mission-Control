@@ -134,9 +134,11 @@ def _record_hive(cmd: str, replies: dict, consolidated: str, topic: str) -> None
     try:
         prompt_summary = f"/{cmd}" + (f" {topic}" if topic else "")
         reply_summary = f"{len(replies)} agents replied; consolidated by main"
+        # Action: distinguish standup-roundup from individual war-room replies.
+        action = "warroom_standup" if cmd in ("standup", "discuss") else "warroom_reply"
         db.execute(
-            "INSERT INTO hive_mind (agent, prompt, reply, created_at) VALUES (?, ?, ?, ?)",
-            ("main", prompt_summary, reply_summary, int(time.time())),
+            "INSERT INTO hive_mind (agent, prompt, reply, action, created_at) VALUES (?, ?, ?, ?, ?)",
+            ("main", prompt_summary, reply_summary, action, int(time.time())),
         )
         db.commit()
     finally:

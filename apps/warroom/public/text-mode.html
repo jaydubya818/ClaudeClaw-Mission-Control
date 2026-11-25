@@ -153,7 +153,7 @@
         <button class="send" onclick="sendMessage()">Send</button>
       </div>
       <div class="hints" style="padding:0 24px 10px">
-        Slash commands: /standup [@a @b], /discuss &lt;topic&gt; · Click an agent to pin
+        Type <code style="background:var(--panel-2);padding:1px 5px;border-radius:3px">/</code> for commands · Click an agent to pin · <code style="background:var(--panel-2);padding:1px 5px;border-radius:3px">@agent</code> to address one
       </div>
     </div>
   </main>
@@ -282,23 +282,73 @@ async function sendMessage() {
   }
 }
 
+// Full command registry — used by both the palette and runSlash.
+const COMMANDS = [
+  { name: '/standup', args: '[@agent ...]',         desc: 'Each agent reports — add @-mentions to pick who runs' },
+  { name: '/discuss', args: '[@agent ...] <topic>', desc: 'Open discussion — add @-mentions to pick who weighs in' },
+  { name: '/pin',     args: '<agent>',              desc: 'Pin one agent so they lead every reply' },
+  { name: '/unpin',   args: '',                     desc: 'Release the pinned agent' },
+  { name: '/clear',   args: '',                     desc: "Reset agents' sessions for this meeting" },
+  { name: '/end',     args: '',                     desc: 'End the meeting' },
+];
+
 async function runSlash(text) {
-  const cmd = text.split(/\s+/, 1)[0].toLowerCase();
+  const parts = text.trim().split(/\s+/);
+  const cmd = parts[0].toLowerCase();
+  const rest = parts.slice(1);
+
   if (cmd === '/standup' || cmd === '/discuss') {
     // Show reflecting per agent. Real wiring requires warroom server WS.
     AGENTS.filter(a => a !== 'main').forEach(a => appendMsg(a, '', { reflecting: true }));
     setTimeout(() => {
       $$('.msg [data-role]').forEach(el => {
         if (el.querySelector('.reflecting')) {
-          el.querySelector('.reflecting').textContent = `(stub) /standup result for ${el.dataset?.role}`;
+          el.querySelector('.reflecting').textContent = `(stub) ${cmd} result for ${el.dataset?.role}`;
           el.querySelector('.reflecting').classList.remove('reflecting');
         }
       });
-      appendMsg('main', '(stub) Main consolidation. Wire warroom/server.py /api/text to make this real.');
+      appendMsg('main', `(stub) Main consolidation for ${cmd}. Wire warroom/server.py /api/text to make this real.`);
     }, 1500);
     return;
   }
-  appendMsg('main', `Unknown command: ${cmd}. Try /standup, /discuss <topic>, or @agent message.`);
+
+  if (cmd === '/pin') {
+    const target = rest[0]?.replace(/^@/, '');
+    if (!AGENTS.includes(target)) {
+      appendMsg('main', `Pin who? Try: /pin @comms (valid: ${AGENTS.join(', ')})`);
+      return;
+    }
+    pinnedAgent = target;
+    loadAgents();
+    toast(`pinned: ${target}`);
+    appendMsg('main', `📌 Pinned **${target}** — they will lead every reply until /unpin.`);
+    return;
+  }
+
+  if (cmd === '/unpin') {
+    if (!pinnedAgent) { toast('nothing pinned'); return; }
+    const was = pinnedAgent; pinnedAgent = null;
+    loadAgents();
+    toast('unpinned');
+    appendMsg('main', `📍 Unpinned ${was}.`);
+    return;
+  }
+
+  if (cmd === '/clear') {
+    if (!confirm("Reset all agents' sessions for this meeting? Transcript stays.")) return;
+    appendMsg('main', '♻︎ Sessions cleared. Each agent starts fresh on next message. (stub — wire warroom/server.py /api/clear)');
+    // TODO: POST http://localhost:3141/api/audit { action: 'warroom_clear' }
+    return;
+  }
+
+  if (cmd === '/end') {
+    if (!confirm('End the meeting? You can re-open from War Room hub.')) return;
+    appendMsg('main', '🏁 Meeting ended.');
+    setTimeout(() => location.href = '/hub.html', 600);
+    return;
+  }
+
+  appendMsg('main', `Unknown command: ${cmd}. Try ${COMMANDS.map(c => c.name).join(', ')}, or @agent message.`);
 }
 
 function endMeeting() {
@@ -306,8 +356,132 @@ function endMeeting() {
 }
 
 $('#input').addEventListener('keydown', (e) => {
+  if (palette.open) return; // palette handles keys when visible
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
 });
+
+// =========================================================================
+// Slash-command palette
+// Floating popup above the composer. Triggers when input begins with `/`.
+// Keyboard: ↑↓ navigate, Enter/Tab insert, Esc close.
+// =========================================================================
+(function initPalette() {
+  // Inject styles
+  const style = document.createElement('style');
+  style.textContent = `
+    .cmd-pop {
+      position: absolute; z-index: 50;
+      left: 24px; right: 24px; bottom: 72px;
+      max-width: 540px;
+      background: rgba(17,19,26,0.98);
+      border: 1px solid var(--border-2);
+      border-radius: 10px;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.45);
+      padding: 6px;
+      display: none;
+      font-size: 13px;
+      backdrop-filter: blur(8px);
+    }
+    .cmd-pop.show { display: block; }
+    .cmd-pop .hd {
+      color: var(--muted-2); font-size: 10px;
+      text-transform: uppercase; letter-spacing: .08em;
+      padding: 8px 10px 4px;
+      font-family: ui-monospace, monospace;
+    }
+    .cmd-pop .item {
+      display: grid; grid-template-columns: auto auto 1fr;
+      gap: 10px; align-items: baseline;
+      padding: 9px 12px; border-radius: 7px;
+      cursor: pointer;
+    }
+    .cmd-pop .item:hover, .cmd-pop .item.sel {
+      background: rgba(139,124,255,0.15);
+    }
+    .cmd-pop .item .name {
+      color: var(--text); font-weight: 600;
+      font-family: ui-monospace, monospace;
+    }
+    .cmd-pop .item .args {
+      color: var(--muted-2); font-size: 12px;
+      font-family: ui-monospace, monospace;
+    }
+    .cmd-pop .item .desc { color: var(--muted); font-size: 12px; }
+  `;
+  document.head.appendChild(style);
+
+  // Popup container — positioned relative to .wr-main
+  const main = document.querySelector('.wr-main');
+  if (getComputedStyle(main).position === 'static') main.style.position = 'relative';
+  const pop = document.createElement('div');
+  pop.className = 'cmd-pop';
+  pop.innerHTML = `<div class="hd">Matching /</div><div class="items"></div>`;
+  main.appendChild(pop);
+  const items = pop.querySelector('.items');
+
+  window.palette = { open: false, idx: 0, list: [] };
+
+  function render(filter) {
+    const list = COMMANDS.filter(c => c.name.startsWith(filter.toLowerCase()));
+    palette.list = list;
+    palette.idx = Math.min(palette.idx, Math.max(0, list.length - 1));
+    items.innerHTML = list.map((c, i) => `
+      <div class="item ${i === palette.idx ? 'sel' : ''}" data-i="${i}">
+        <span class="name">${c.name}</span>
+        <span class="args">${c.args}</span>
+        <span class="desc">${c.desc}</span>
+      </div>
+    `).join('') || `<div class="item"><span class="desc">no matches</span></div>`;
+    items.querySelectorAll('.item[data-i]').forEach(el => {
+      el.addEventListener('mousedown', (e) => { e.preventDefault(); pick(parseInt(el.dataset.i, 10)); });
+    });
+  }
+
+  function show(filter) {
+    palette.open = true;
+    pop.classList.add('show');
+    render(filter);
+  }
+  function hide() {
+    palette.open = false;
+    pop.classList.remove('show');
+  }
+  function pick(i) {
+    const c = palette.list[i];
+    if (!c) return hide();
+    const ta = $('#input');
+    // Insert "name " (with trailing space, ready for args) — preserves any arg the user already typed
+    const cur = ta.value;
+    const m = cur.match(/^(\/\S*)(.*)$/);
+    ta.value = (c.name + ' ' + (m ? m[2].trimStart() : '')).trimEnd() + (c.args ? ' ' : '');
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+    hide();
+  }
+
+  const ta = $('#input');
+  ta.addEventListener('input', () => {
+    const v = ta.value;
+    if (v.startsWith('/') && !v.includes('\n')) show(v.split(/\s/, 1)[0]);
+    else hide();
+  });
+  ta.addEventListener('keydown', (e) => {
+    if (!palette.open) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); palette.idx = Math.min(palette.idx + 1, palette.list.length - 1); render(ta.value.split(/\s/,1)[0]); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); palette.idx = Math.max(palette.idx - 1, 0); render(ta.value.split(/\s/,1)[0]); }
+    else if (e.key === 'Tab')   { e.preventDefault(); pick(palette.idx); }
+    else if (e.key === 'Enter') {
+      // If the input is exactly the command name with no args yet, insert the template.
+      // Otherwise, run the command as typed.
+      const v = ta.value.trim();
+      const exact = palette.list.find(c => c.name === v);
+      if (exact && exact.args) { e.preventDefault(); pick(palette.idx); return; }
+      e.preventDefault(); hide(); sendMessage();
+    }
+    else if (e.key === 'Escape') { e.preventDefault(); hide(); }
+  });
+  document.addEventListener('click', (e) => { if (!pop.contains(e.target) && e.target !== ta) hide(); });
+})();
 </script>
 </body>
 </html>

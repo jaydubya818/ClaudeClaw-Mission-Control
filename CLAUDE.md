@@ -19,6 +19,8 @@ This is Jay West's personal AI command center. Five agents (Main, Comms, Content
 6. **Allowlist gates ingress.** Non-allowed `chat_id`s get zero response — not even a denial.
 7. **ExfilGuard gates egress.** Outbound messages scanned for secrets/keys before send.
 8. **Audit everything.** Every tool call, kill switch flip, and config change appended to `security/audit.log`.
+9. **Silver-platter before synthesis.** If an agent re-aggregates the same raw data on every cron fire, it's wasting 80% of its context on retrieval. Add a summary table to `memory/schema.sql`, populate it in `scheduler/aggregator.py` (or the agent's own prep step), and have the consuming agent SELECT from it. The kitchen metaphor: Pantry (raw sources) → Prep Table (summaries, cron jobs) → Plate (agent deliverables). If your data goes Pantry → Plate with no Prep Table step, you have a silver-platter gap. Run `/silver-platter` to audit.
+10. **Critical paths are non-negotiable.** Every agent's CLAUDE.md must contain a `## Critical Path` section enumerating the 1–5 SOPs it runs most often, with verifiable success criteria per step. Vague identity ("be helpful") is not an SOP. See `agents/main/CLAUDE.md` and `agents/comms/CLAUDE.md` for canonical examples.
 
 ## Kill Switches
 - `MISSION_AUTO_ASSIGN_ENABLED=false` → manual routing only (V3 p4)

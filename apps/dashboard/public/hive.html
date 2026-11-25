@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hive Mind — ClaudeClaw</title>
+<link rel="stylesheet" href="/theme.css" />
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text); font: var(--fs-md)/1.45 var(--font-sans); }
+
+  .page { display: grid; grid-template-rows: auto auto 1fr auto; height: 100vh; }
+
+  .page-head {
+    display: flex; align-items: center; gap: 16px;
+    padding: 18px 28px; border-bottom: 1px solid var(--border);
+  }
+  .page-head h1 { margin: 0; font-size: var(--fs-xl); font-weight: 600; }
+  .page-head .right { margin-left: auto; display: flex; gap: 12px; align-items: center; color: var(--muted); font-size: var(--fs-sm); }
+  .page-head select, .page-head .btn {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border-2);
+    border-radius: var(--radius-sm); padding: 5px 10px; font: inherit; font-size: var(--fs-sm);
+    cursor: pointer;
+  }
+
+  .tab-row { display: flex; align-items: center; gap: 12px; padding: 14px 28px 4px; }
+
+  .stage {
+    display: grid; grid-template-columns: 1fr 280px; gap: 16px;
+    padding: 0 28px 18px;
+    min-height: 0;
+  }
+  .brain-wrap {
+    position: relative;
+    background: radial-gradient(ellipse at center, rgba(139,124,255,0.10) 0%, transparent 60%);
+    border: 1px solid var(--border); border-radius: var(--radius-lg);
+    overflow: hidden;
+    min-height: 380px;
+  }
+  #brain-canvas { width: 100%; height: 100%; display: block; }
+  .brain-empty {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--muted-2); font-size: var(--fs-sm);
+    pointer-events: none;
+  }
+  .brain-tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: rgba(17,19,26,0.95);
+    border: 1px solid var(--border-2);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    font-size: var(--fs-sm);
+    transform: translate(-50%, -120%);
+    opacity: 0;
+    transition: opacity var(--dur-fast);
+    z-index: 10;
+    min-width: 140px;
+  }
+  .brain-tooltip.show { opacity: 1; }
+  .brain-tooltip .agent-label {
+    font-weight: 600;
+    font-size: var(--fs-xs);
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    margin-bottom: 4px;
+  }
+  .brain-tooltip .agent-stat { color: var(--muted); font-size: var(--fs-xs); }
+
+  .breakdown {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg);
+    padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto;
+  }
+  .breakdown h3 {
+    margin: 0 0 4px;
+    font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .08em;
+    color: var(--muted); font-weight: 600;
+  }
+  .breakdown-row {
+    display: grid; grid-template-columns: 1fr auto;
+    align-items: center; gap: 8px;
+    padding: 6px 8px; border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background var(--dur-fast);
+  }
+  .breakdown-row:hover, .breakdown-row.active { background: var(--panel-2); }
+  .breakdown-row .name { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); text-transform: capitalize; }
+  .breakdown-row .count { color: var(--muted); font-size: var(--fs-xs); font-family: var(--font-mono); }
+  .breakdown-bar {
+    grid-column: 1 / -1;
+    height: 3px; background: var(--panel-3); border-radius: 2px; overflow: hidden;
+  }
+  .breakdown-bar > i { display: block; height: 100%; border-radius: 2px; transition: width var(--dur-slow) var(--ease-out); }
+
+  .log {
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+    max-height: 38vh;
+    overflow-y: auto;
+  }
+  .log-head {
+    display: grid; grid-template-columns: 110px 130px 160px 1fr;
+    gap: 16px;
+    padding: 12px 28px;
+    color: var(--muted); font-size: var(--fs-xs);
+    text-transform: uppercase; letter-spacing: .06em;
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; background: var(--panel); z-index: 1;
+  }
+  .log-row {
+    display: grid; grid-template-columns: 110px 130px 160px 1fr;
+    gap: 16px;
+    padding: 11px 28px;
+    border-bottom: 1px solid rgba(29,32,48,0.6);
+    font-size: var(--fs-sm);
+    align-items: baseline;
+    cursor: pointer;
+  }
+  .log-row:hover { background: rgba(255,255,255,0.02); }
+  .log-row .when    { color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-xs); }
+  .log-row .agent   { display: flex; align-items: center; gap: 6px; text-transform: capitalize; }
+  .log-row .action  { color: var(--text-soft); font-family: var(--font-mono); font-size: var(--fs-xs); }
+  .log-row .summary { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .log-row.expanded .summary { white-space: normal; }
+  .log-empty { padding: 60px 28px; text-align: center; color: var(--muted-2); font-size: var(--fs-sm); }
+
+  /* small-screen graceful collapse */
+  @media (max-width: 900px) {
+    .stage { grid-template-columns: 1fr; }
+    .breakdown { max-height: 220px; }
+    .log-head, .log-row { grid-template-columns: 90px 100px 1fr; }
+    .log-head .col-action, .log-row .action { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="page-head">
+    <h1>Hive Mind</h1>
+    <span id="entry-count" class="chip">…</span>
+    <div class="right">
+      <label>Period
+        <select id="period-select" aria-label="Period">
+          <option value="24h">Last 24h</option>
+          <option value="7d" selected>Last 7 days</option>
+          <option value="30d">Last 30 days</option>
+        </select>
+      </label>
+      <button class="btn" id="refresh-btn" title="Refresh">↻</button>
+      <button class="btn" id="blur-btn" title="Toggle privacy blur">◐</button>
+    </div>
+  </header>
+
+  <div class="tab-row">
+    <div class="tabs" id="agent-tabs" role="tablist">
+      <span class="tab active" data-agent="all">All</span>
+      <!-- agents injected -->
+    </div>
+  </div>
+
+  <main class="stage">
+    <div class="brain-wrap">
+      <canvas id="brain-canvas"></canvas>
+      <div class="brain-empty" id="brain-empty" style="display:none">No activity in this window</div>
+      <div class="brain-tooltip" id="brain-tooltip"></div>
+    </div>
+    <aside class="breakdown" id="breakdown">
+      <h3>Activity by agent</h3>
+      <div id="breakdown-list"></div>
+    </aside>
+  </main>
+
+  <section class="log">
+    <div class="log-head">
+      <div>When</div>
+      <div>Agent</div>
+      <div class="col-action">Action</div>
+      <div>Summary</div>
+    </div>
+    <div id="log-rows"></div>
+  </section>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// =========================================================================
+// Hive Mind page — fetches /api/hive, renders 3D brain + breakdown + log.
+// Single-file, no build step.
+// =========================================================================
+
+// ---- Agent registry. Order = stable slot index in the brain. ----
+// To add a 6th agent (e.g. "meta"), append it here and theme.css already maps the color.
+const AGENTS = [
+  { id: "main",     color: "#4aa3ff" },
+  { id: "comms",    color: "#ff7ac0" },
+  { id: "content",  color: "#fb923c" },
+  { id: "ops",      color: "#b388ff" },
+  { id: "research", color: "#38bdf8" },
+  // { id: "meta",  color: "#6ee7b7" },  // uncomment if you add Meta
+];
+const AGENT_COLOR = Object.fromEntries(AGENTS.map(a => [a.id, a.color]));
+
+// ---- State ----
+const state = {
+  period: localStorage.getItem("hive.period") || "7d",
+  activeAgent: "all",
+  rows: [],
+  byAgent: {},
+};
+
+// =========================================================================
+// 3D BRAIN
+// =========================================================================
+const canvas = document.getElementById("brain-canvas");
+const tooltipEl = document.getElementById("brain-tooltip");
+const wrap = canvas.parentElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setClearColor(0x000000, 0);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+camera.position.set(0, 0, 6.5);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+const keyLight = new THREE.DirectionalLight(0xffffff, 0.8);
+keyLight.position.set(5, 5, 5);
+scene.add(keyLight);
+const halo = new THREE.PointLight(0x8b7cff, 1.4, 30);
+halo.position.set(0, 0, 0);
+scene.add(halo);
+
+// ---- Build the brain mesh: icosphere with per-face vertex colors per agent ----
+const brainGeo = new THREE.IcosahedronGeometry(2, 5); // r=2, subdivision 5 → ~10k tris
+
+// Compute one anchor direction per agent using fibonacci sphere, so they're evenly spaced
+function fibAnchors(n) {
+  const out = [];
+  const phi = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < n; i++) {
+    const y = 1 - (i / (n - 1)) * 2;
+    const r = Math.sqrt(1 - y * y);
+    const theta = phi * i;
+    out.push(new THREE.Vector3(Math.cos(theta) * r, y, Math.sin(theta) * r).normalize());
+  }
+  return out;
+}
+const anchors = fibAnchors(AGENTS.length);
+// Build face-to-agent map by nearest anchor
+const positions = brainGeo.attributes.position;
+const faceCount = positions.count / 3;
+const colors = new Float32Array(positions.count * 3);
+const faceAgent = new Int32Array(faceCount);
+
+const tmpV = new THREE.Vector3();
+const tmpC = new THREE.Color();
+for (let f = 0; f < faceCount; f++) {
+  // centroid of the 3 verts
+  let cx = 0, cy = 0, cz = 0;
+  for (let v = 0; v < 3; v++) {
+    const i = (f * 3 + v) * 3;
+    cx += positions.array[i];
+    cy += positions.array[i + 1];
+    cz += positions.array[i + 2];
+  }
+  tmpV.set(cx / 3, cy / 3, cz / 3).normalize();
+  // nearest anchor
+  let best = 0, bestDot = -2;
+  for (let a = 0; a < anchors.length; a++) {
+    const d = tmpV.dot(anchors[a]);
+    if (d > bestDot) { bestDot = d; best = a; }
+  }
+  faceAgent[f] = best;
+  tmpC.set(AGENTS[best].color);
+  // tiny brightness jitter for organic feel
+  const j = 0.85 + Math.random() * 0.3;
+  for (let v = 0; v < 3; v++) {
+    const ci = (f * 3 + v) * 3;
+    colors[ci]     = tmpC.r * j;
+    colors[ci + 1] = tmpC.g * j;
+    colors[ci + 2] = tmpC.b * j;
+  }
+}
+brainGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+brainGeo.computeVertexNormals();
+
+// Wrinkle the surface slightly so it reads as "brain", not "ball"
+const noisePos = brainGeo.attributes.position;
+for (let i = 0; i < noisePos.count; i++) {
+  const x = noisePos.getX(i), y = noisePos.getY(i), z = noisePos.getZ(i);
+  const n = 0.06 * Math.sin(4 * x + 1.3 * y) * Math.cos(3.5 * z + 0.8 * y);
+  const len = Math.hypot(x, y, z);
+  const k = 1 + n;
+  noisePos.setXYZ(i, x * k, y * k, z * k);
+}
+noisePos.needsUpdate = true;
+brainGeo.computeVertexNormals();
+
+const brainMat = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.55,
+  metalness: 0.15,
+  flatShading: true,
+});
+const brainMesh = new THREE.Mesh(brainGeo, brainMat);
+scene.add(brainMesh);
+
+// Halo sphere — translucent purple shell
+const haloGeo = new THREE.SphereGeometry(2.55, 32, 32);
+const haloMat = new THREE.MeshBasicMaterial({
+  color: 0x8b7cff, transparent: true, opacity: 0.07, side: THREE.BackSide,
+});
+const haloMesh = new THREE.Mesh(haloGeo, haloMat);
+scene.add(haloMesh);
+
+// ---- Activity orbs (one per recent hive entry) ----
+const orbGroup = new THREE.Group();
+scene.add(orbGroup);
+const orbGeo = new THREE.SphereGeometry(0.06, 12, 12);
+
+function clearOrbs() {
+  while (orbGroup.children.length) {
+    const o = orbGroup.children.pop();
+    o.geometry?.dispose?.();
+    o.material?.dispose?.();
+  }
+}
+
+function spawnOrbs(rows) {
+  clearOrbs();
+  // limit to most recent 80 so the scene stays readable
+  const recent = rows.slice(0, 80);
+  recent.forEach((row, idx) => {
+    const aIdx = AGENTS.findIndex(a => a.id === row.agent);
+    if (aIdx < 0) return;
+    const anchor = anchors[aIdx];
+    // jitter around the anchor on the sphere surface
+    const jitter = new THREE.Vector3(
+      (Math.random() - 0.5) * 0.6,
+      (Math.random() - 0.5) * 0.6,
+      (Math.random() - 0.5) * 0.6,
+    );
+    const dir = anchor.clone().add(jitter).normalize();
+    const pos = dir.multiplyScalar(2.18);
+    const mat = new THREE.MeshBasicMaterial({
+      color: AGENTS[aIdx].color,
+      transparent: true,
+      opacity: 0.85,
+    });
+    const orb = new THREE.Mesh(orbGeo, mat);
+    orb.position.copy(pos);
+    orb.userData = { agent: row.agent, baseScale: 0.6 + Math.random() * 0.7, phase: Math.random() * Math.PI * 2 };
+    orb.scale.setScalar(orb.userData.baseScale);
+    orbGroup.add(orb);
+  });
+}
+
+// Highlight: dim everything except the active agent
+function applyAgentFilter(agentId) {
+  // brain: only this agent's faces stay bright
+  const arr = brainGeo.attributes.color.array;
+  for (let f = 0; f < faceCount; f++) {
+    const isOn = agentId === "all" || AGENTS[faceAgent[f]].id === agentId;
+    const c = new THREE.Color(AGENTS[faceAgent[f]].color);
+    const k = isOn ? (0.85 + Math.random() * 0.3) : 0.18;
+    for (let v = 0; v < 3; v++) {
+      const ci = (f * 3 + v) * 3;
+      arr[ci]     = c.r * k;
+      arr[ci + 1] = c.g * k;
+      arr[ci + 2] = c.b * k;
+    }
+  }
+  brainGeo.attributes.color.needsUpdate = true;
+  // orbs
+  orbGroup.children.forEach(o => {
+    const dim = !(agentId === "all" || o.userData.agent === agentId);
+    o.material.opacity = dim ? 0.12 : 0.85;
+  });
+}
+
+// Resize handling
+function resize() {
+  const r = wrap.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false);
+  camera.aspect = r.width / Math.max(1, r.height);
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(wrap);
+resize();
+
+// Mouse drag to rotate
+let dragging = false, lastX = 0, lastY = 0;
+let rotX = 0.2, rotY = 0;
+canvas.addEventListener("pointerdown", e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+window.addEventListener("pointerup", () => dragging = false);
+window.addEventListener("pointermove", e => {
+  if (!dragging) return;
+  rotY += (e.clientX - lastX) * 0.005;
+  rotX += (e.clientY - lastY) * 0.005;
+  rotX = Math.max(-1.2, Math.min(1.2, rotX));
+  lastX = e.clientX; lastY = e.clientY;
+});
+
+// Hover detection — pick a face, find its agent
+const ray = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+canvas.addEventListener("pointermove", (e) => {
+  const r = canvas.getBoundingClientRect();
+  mouse.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+  mouse.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+  ray.setFromCamera(mouse, camera);
+  const hits = ray.intersectObject(brainMesh);
+  if (hits.length && hits[0].faceIndex !== undefined) {
+    const a = AGENTS[faceAgent[hits[0].faceIndex]];
+    const count = (state.byAgent[a.id] || []).length;
+    tooltipEl.style.left = (e.clientX - r.left) + "px";
+    tooltipEl.style.top  = (e.clientY - r.top) + "px";
+    tooltipEl.innerHTML = `
+      <div class="agent-label" style="color:${a.color}">${a.id}</div>
+      <div class="agent-stat">${count} ${count === 1 ? "entry" : "entries"} this period</div>
+    `;
+    tooltipEl.classList.add("show");
+  } else {
+    tooltipEl.classList.remove("show");
+  }
+});
+canvas.addEventListener("pointerleave", () => tooltipEl.classList.remove("show"));
+
+// Animation loop
+let t = 0;
+function tick() {
+  t += 0.005;
+  if (!dragging) rotY += 0.0015;
+  brainMesh.rotation.x = rotX;
+  brainMesh.rotation.y = rotY;
+  haloMesh.rotation.x = rotX;
+  haloMesh.rotation.y = rotY;
+  orbGroup.rotation.x = rotX;
+  orbGroup.rotation.y = rotY;
+  // pulse orbs
+  orbGroup.children.forEach(o => {
+    const s = o.userData.baseScale * (0.85 + 0.25 * Math.sin(t * 4 + o.userData.phase));
+    o.scale.setScalar(s);
+  });
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// =========================================================================
+// DATA + DOM
+// =========================================================================
+
+const $tabs = document.getElementById("agent-tabs");
+const $count = document.getElementById("entry-count");
+const $bdList = document.getElementById("breakdown-list");
+const $logRows = document.getElementById("log-rows");
+const $period = document.getElementById("period-select");
+const $empty = document.getElementById("brain-empty");
+$period.value = state.period;
+
+document.getElementById("refresh-btn").onclick = () => fetchHive();
+document.getElementById("blur-btn").onclick = () => document.body.classList.toggle("blurred");
+$period.onchange = () => {
+  state.period = $period.value;
+  localStorage.setItem("hive.period", state.period);
+  fetchHive();
+};
+
+// Build agent tabs
+AGENTS.forEach(a => {
+  const t = document.createElement("span");
+  t.className = "tab";
+  t.dataset.agent = a.id;
+  t.textContent = a.id;
+  t.style.borderBottom = `2px solid transparent`;
+  t.onclick = () => setAgent(a.id);
+  $tabs.appendChild(t);
+});
+$tabs.querySelector('[data-agent="all"]').onclick = () => setAgent("all");
+
+function setAgent(id) {
+  state.activeAgent = id;
+  $tabs.querySelectorAll(".tab").forEach(el => el.classList.toggle("active", el.dataset.agent === id));
+  applyAgentFilter(id);
+  renderBreakdown();
+  renderLog();
+}
+
+function fmtAgo(unixSec) {
+  const s = Math.floor(Date.now() / 1000) - unixSec;
+  if (s < 60) return s + "s ago";
+  if (s < 3600) return Math.floor(s / 60) + "m ago";
+  if (s < 86400) return Math.floor(s / 3600) + "h ago";
+  return Math.floor(s / 86400) + "d ago";
+}
+
+function inferAction(row) {
+  // hive_mind has no `action` column today. Derive a label from the prompt prefix.
+  // (Roadmap P0 #3: add action column to schema.)
+  const p = (row.prompt || "").trim();
+  if (/^\[Scheduled task\]/i.test(p)) return "scheduled_task";
+  if (/^\[Standup\]/i.test(p))        return "warroom_standup";
+  if (/^\[War Room\]/i.test(p))       return "warroom_reply";
+  if (/^\[Escalation\]/i.test(p))     return "escalation";
+  return "agent_turn";
+}
+
+function renderBreakdown() {
+  const total = state.rows.length || 1;
+  $bdList.innerHTML = "";
+  AGENTS.forEach(a => {
+    const n = (state.byAgent[a.id] || []).length;
+    const pct = (n / total) * 100;
+    const row = document.createElement("div");
+    row.className = "breakdown-row" + (state.activeAgent === a.id ? " active" : "");
+    row.innerHTML = `
+      <div class="name"><span class="agent-dot" data-agent="${a.id}"></span>${a.id}</div>
+      <div class="count">${n}</div>
+      <div class="breakdown-bar"><i style="width:${pct}%;background:${a.color}"></i></div>
+    `;
+    row.onclick = () => setAgent(a.id);
+    $bdList.appendChild(row);
+  });
+}
+
+function renderLog() {
+  const rows = state.activeAgent === "all"
+    ? state.rows
+    : state.rows.filter(r => r.agent === state.activeAgent);
+
+  if (!rows.length) {
+    $logRows.innerHTML = `<div class="log-empty">No entries for this filter.</div>`;
+    return;
+  }
+
+  $logRows.innerHTML = "";
+  rows.slice(0, 200).forEach(r => {
+    const summary = (r.reply || r.prompt || "").replace(/\s+/g, " ").trim();
+    const div = document.createElement("div");
+    div.className = "log-row";
+    div.innerHTML = `
+      <div class="when">${fmtAgo(r.created_at)}</div>
+      <div class="agent"><span class="agent-dot" data-agent="${r.agent}"></span>${r.agent}</div>
+      <div class="action">${inferAction(r)}</div>
+      <div class="summary private">${escapeHtml(summary).slice(0, 220)}${summary.length > 220 ? "…" : ""}</div>
+    `;
+    div.onclick = () => div.classList.toggle("expanded");
+    $logRows.appendChild(div);
+  });
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, ch => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
+  ));
+}
+
+async function fetchHive() {
+  $count.textContent = "loading…";
+  try {
+    const res = await fetch(`/api/hive?period=${encodeURIComponent(state.period)}`);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    state.rows = (data.list || []).sort((a, b) => b.created_at - a.created_at);
+    state.byAgent = {};
+    AGENTS.forEach(a => { state.byAgent[a.id] = []; });
+    state.rows.forEach(r => {
+      (state.byAgent[r.agent] = state.byAgent[r.agent] || []).push(r);
+    });
+    $count.textContent = state.rows.length + " entries";
+    $empty.style.display = state.rows.length ? "none" : "flex";
+    spawnOrbs(state.rows);
+    applyAgentFilter(state.activeAgent);
+    renderBreakdown();
+    renderLog();
+  } catch (e) {
+    $count.textContent = "error";
+    const msg = String(e);
+    const isStale = /500|HTTP\s*5/.test(msg);
+    $logRows.innerHTML = `
+      <div class="log-empty">
+        Failed to load: ${escapeHtml(msg)}
+        ${isStale ? `
+          <br><br>This usually means the dashboard server has a stale DB connection. Restart it:
+          <br><code style="background:var(--panel-2);padding:4px 8px;border-radius:4px;display:inline-block;margin-top:6px">cd apps/dashboard && npm run dev</code>
+        ` : ""}
+      </div>`;
+  }
+}
+
+fetchHive();
+// Light background refresh every 30s — keeps the brain "alive" without being noisy.
+setInterval(fetchHive, 30000);
+</script>
+</body>
+</html>

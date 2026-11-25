@@ -98,8 +98,8 @@ export async function runTask(
     // Also write to hive_mind so /standup and audit trails see it.
     try {
       db.prepare(
-        `INSERT INTO hive_mind (agent, prompt, reply, created_at)
-         VALUES (?, ?, ?, strftime('%s','now'))`,
+        `INSERT INTO hive_mind (agent, prompt, reply, action, created_at)
+         VALUES (?, ?, ?, 'task', strftime('%s','now'))`,
       ).run(t.agent, `[task #${t.id}] ${prompt.slice(0, 200)}`, trimmed.slice(0, 4000));
     } catch { /* non-fatal */ }
     // And write to usage table.

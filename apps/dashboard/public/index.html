@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>ClaudeClaw — Mission Control</title>
+<title>Jay's Claude Mission Control</title>
 <style>
   /* ---------- Design tokens (match V3 screenshots) ---------- */
   :root {
@@ -447,7 +447,7 @@
   <aside class="sidebar">
     <div class="ws-switcher">
       <div class="ws-icon"></div>
-      <div class="ws-name">Mark's Lab</div>
+      <div class="ws-name">Jay's Claude Mission Control</div>
       <span class="ws-chev">▾</span>
     </div>
     <div class="search-box">
@@ -478,10 +478,10 @@
     </div>
 
     <div class="nav-section">
-      <div class="label"><span class="chev">▾</span> SERVICES</div>
-      <div class="nav-link" style="cursor:default" id="svc-bridge"><span class="ico">●</span> Bridge :3142 <span style="margin-left:auto;font-size:10px" id="svc-bridge-state">…</span></div>
-      <div class="nav-link" style="cursor:default" id="svc-warroom"><span class="ico">●</span> War Room :7860 <span style="margin-left:auto;font-size:10px" id="svc-warroom-state">…</span></div>
-      <div class="nav-link" style="cursor:default" id="svc-meeting"><span class="ico">●</span> Meetings :7861 <span style="margin-left:auto;font-size:10px" id="svc-meeting-state">…</span></div>
+      <div class="label"><span class="chev">▾</span> INTERNAL SERVICES</div>
+      <div class="nav-link" style="cursor:default" id="svc-internal" title="bridge / warroom / meetings — all proxied through this dashboard">
+        <span class="ico">●</span> Backend services <span style="margin-left:auto;font-size:10px" id="svc-internal-state">…</span>
+      </div>
     </div>
 
     <div class="nav-section" style="margin-top:auto">
@@ -577,7 +577,7 @@ async function renderMission() {
   const layout = localStorage.getItem('cc_mc_layout') || 'kanban';
   $('#main').innerHTML = `
     <div class="page-header">
-      <h1>Mark's Lab · Tasks</h1>
+      <h1>Jay's Claude Mission Control · Tasks</h1>
       <div class="kanban-counts" id="km-counts">…</div>
       <div class="header-actions">
         <div class="seg" style="margin-right:8px">
@@ -1404,6 +1404,12 @@ async function refreshChat() {
 // PAGE: Memories (existing landscape, recomposed)
 // ============================================================================
 async function renderMemories() {
+  // ── Polished view (Mark's Lab parity, 2026-05-09). To restore the legacy
+  // search + distribution + pinned grid, comment out this block.
+  $('#main').innerHTML = `
+    <iframe src="/memories.html" style="width:100%;height:calc(100vh - 56px);border:0;display:block"
+            title="Memories"></iframe>`;
+  return;
   $('#main').innerHTML = `
     <div class="page-header">
       <h1>Memories</h1>
@@ -1534,6 +1540,13 @@ let _hivePeriod = '7d';
 let _hiveAgentFilter = 'all';
 let _cy = null;
 async function renderHive() {
+  // ── Polished view (Mark's Lab parity, 2026-05-09). The standalone /hive.html
+  // page has the 3D brain + activity log + agent breakdown in one view.
+  // To restore the legacy list/2D/3D tab view, comment out this block.
+  $('#main').innerHTML = `
+    <iframe src="/hive.html" style="width:100%;height:calc(100vh - 56px);border:0;display:block"
+            title="Hive Mind"></iframe>`;
+  return;
   $('#main').innerHTML = `
     <div class="page-header">
       <h1>Hive Mind</h1>
@@ -2006,10 +2019,16 @@ async function renderWarRoom() {
   `;
   probeWarRoom();
 }
-function openWarRoom(mode) { window.open(`http://localhost:7860?mode=${mode}`, '_blank'); }
+function openWarRoom(mode) {
+  // Single front door — the dashboard now serves the warroom hub directly at /hub.html.
+  // The mode hash is read by the hub if/when it routes deeper.
+  window.open(`/hub.html${mode ? '#' + mode : ''}`, '_blank');
+}
 async function probeWarRoom() {
+  // Proxied through the dashboard: /api/warroom/health → :7860/health
   try {
-    await fetch('http://localhost:7860/healthz', { mode: 'no-cors', cache: 'no-store' });
+    const r = await fetch('/api/warroom/health', { cache: 'no-store' });
+    if (!r.ok) throw new Error('not ok');
     $('#wr-stat').innerHTML = '<span class="dot ok"></span>online';
     $('#wr-status-dot').innerHTML = '<span class="dot ok"></span>';
   } catch {
@@ -2065,23 +2084,25 @@ async function toggleSchedSwitch(enabled) {
 // Boot
 // ============================================================================
 async function probeServices() {
+  // All probed through the dashboard's proxy — single origin, no CORS gymnastics.
   const probes = [
-    { id: 'svc-bridge',  url: 'http://127.0.0.1:3142/' },
-    { id: 'svc-warroom', url: 'http://localhost:7860/healthz' },
-    { id: 'svc-meeting', url: 'http://localhost:7861/healthz' },
+    { name: 'bridge',  url: '/api/bridge/' },
+    { name: 'warroom', url: '/api/warroom/health' },
+    { name: 'meeting', url: '/api/meeting2/healthz' },
   ];
-  for (const p of probes) {
-    try {
-      await fetch(p.url, { mode: 'no-cors', cache: 'no-store' });
-      $('#' + p.id + '-state').textContent = 'online';
-      $('#' + p.id + '-state').style.color = 'var(--ok)';
-      $('#' + p.id + ' .ico').style.color = 'var(--ok)';
-    } catch {
-      $('#' + p.id + '-state').textContent = 'offline';
-      $('#' + p.id + '-state').style.color = 'var(--muted)';
-      $('#' + p.id + ' .ico').style.color = 'var(--err)';
-    }
-  }
+  const results = await Promise.all(probes.map(async p => {
+    try { const r = await fetch(p.url, { cache: 'no-store' }); return r.ok || r.status === 404; }
+    catch { return false; }
+  }));
+  const up = results.filter(Boolean).length;
+  const total = probes.length;
+  const el = $('#svc-internal-state');
+  const dot = $('#svc-internal .ico');
+  if (!el || !dot) return;
+  el.textContent = `${up}/${total} up`;
+  if (up === total) { el.style.color = 'var(--ok)';   dot.style.color = 'var(--ok)';   }
+  else if (up > 0) { el.style.color = 'var(--warn)'; dot.style.color = 'var(--warn)'; }
+  else             { el.style.color = 'var(--err)';  dot.style.color = 'var(--err)';  }
 }
 
 navigate();

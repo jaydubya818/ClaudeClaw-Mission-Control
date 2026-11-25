@@ -60,6 +60,38 @@ app.route("/api/audit", auditRoute(db));
 app.route("/api/usage", usageRoute(db));
 app.route("/api/meeting", meetingRoute());
 
+// =====================================================================
+// Internal-service proxy — single front-door pattern.
+// All other ClaudeClaw services (bridge :3142, warroom :7860, meetings
+// :7861) are reachable through this dashboard so the user only types
+// localhost:3141. The other ports stay running but are never user-facing.
+//
+//   /api/bridge/*   → http://localhost:3142/*
+//   /api/warroom/*  → http://localhost:7860/*
+//   /api/meeting/*  → http://localhost:7861/*
+// =====================================================================
+const PROXIES: Record<string, string> = {
+  "/api/bridge":   process.env.BRIDGE_URL   ?? "http://localhost:3142",
+  "/api/warroom":  process.env.WARROOM_URL  ?? "http://localhost:7860",
+  "/api/meeting2": process.env.MEETING_URL  ?? "http://localhost:7861",
+  // Note: /api/meeting (no '2') is the existing internal route. The proxy
+  // sits at /api/meeting2 to avoid colliding with it.
+};
+
+for (const [prefix, target] of Object.entries(PROXIES)) {
+  app.all(`${prefix}/*`, async (c) => {
+    const path = c.req.path.slice(prefix.length); // includes leading /
+    const url = target + (path || "/");
+    const upstream = await fetch(url + (c.req.url.includes("?") ? "?" + c.req.url.split("?")[1] : ""), {
+      method: c.req.method,
+      headers: c.req.raw.headers,
+      body: c.req.method === "GET" || c.req.method === "HEAD" ? undefined : await c.req.raw.arrayBuffer(),
+    }).catch(() => null);
+    if (!upstream) return c.json({ error: `${prefix.slice(5)} service unreachable` }, 503);
+    return new Response(upstream.body, { status: upstream.status, headers: upstream.headers });
+  });
+}
+
 app.use("/*", serveStatic({ root: "./public" }));
 
 serve({ fetch: app.fetch, port: PORT });

@@ -1,0 +1,171 @@
+/* ClaudeClaw shared theme tokens.
+ * Inspired by Mark's Lab look-and-feel; carries existing index.html palette forward
+ * and adds the per-agent color map so every view (Hive Mind brain, War Room sidebar,
+ * Memories chips, Chat avatars) inherits a single source of truth.
+ *
+ * Import: <link rel="stylesheet" href="/theme.css">
+ */
+
+:root {
+  /* ---- Surface ---- */
+  --bg:        #0a0b10;
+  --bg-2:      #07080d;
+  --panel:     #11131a;
+  --panel-2:   #161922;
+  --panel-3:   #1c2030;
+  --border:    #1d2030;
+  --border-2:  #262a3c;
+  --border-3:  #353a52;
+
+  /* ---- Text ---- */
+  --text:      #e6e9f0;
+  --text-soft: #c7cdde;
+  --muted:     #8b93a7;
+  --muted-2:   #5b6378;
+
+  /* ---- Brand accent (purple, like Mark's halo) ---- */
+  --accent:    #8b7cff;
+  --accent-2:  #b388ff;
+  --accent-3:  #6a55e8;
+  --halo:      rgba(139, 124, 255, 0.32);
+
+  /* ---- State ---- */
+  --ok:        #3ddc97;
+  --warn:      #f5b041;
+  --err:       #ff6b6b;
+  --info:      #4aa3ff;
+
+  /* ---- Per-agent colors (the source of truth) ----
+   * Use these for: sidebar dot, brain region, log row prefix, chat avatar ring,
+   * memory tag. Keep H values stable so the eye learns "blue = main".
+   */
+  --agent-main:     #4aa3ff;   /* blue   — supervisor / router */
+  --agent-meta:     #6ee7b7;   /* green  — meta / self-improvement (optional 6th agent) */
+  --agent-comms:    #ff7ac0;   /* pink   — outbound messaging */
+  --agent-content:  #fb923c;   /* orange — content production */
+  --agent-ops:      #b388ff;   /* purple — operations / finance read-only */
+  --agent-research: #38bdf8;   /* cyan   — deep web research */
+
+  /* Tinted surfaces for agent rows (8% opacity over panel) */
+  --agent-main-tint:     rgba(74, 163, 255, 0.10);
+  --agent-meta-tint:     rgba(110, 231, 183, 0.10);
+  --agent-comms-tint:    rgba(255, 122, 192, 0.10);
+  --agent-content-tint:  rgba(251, 146, 60, 0.10);
+  --agent-ops-tint:      rgba(179, 136, 255, 0.10);
+  --agent-research-tint: rgba(56, 189, 248, 0.10);
+
+  /* ---- Typography ---- */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", sans-serif;
+  --font-mono: ui-monospace, "JetBrains Mono", "SF Mono", Consolas, monospace;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 18px;
+  --fs-2xl: 22px;
+  --fs-3xl: 28px;
+
+  /* ---- Layout ---- */
+  --radius-sm: 5px;
+  --radius:    8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  /* ---- Motion ---- */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 120ms;
+  --dur:      220ms;
+  --dur-slow: 420ms;
+}
+
+/* ---- Agent helper classes ---------------------------------------- */
+/* Use as: <span class="agent-dot" data-agent="comms"></span> Comms */
+.agent-dot {
+  display: inline-block;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  vertical-align: middle;
+  margin-right: 6px;
+  box-shadow: 0 0 0 2px rgba(255,255,255,0.04);
+}
+.agent-dot[data-agent="main"]     { background: var(--agent-main); }
+.agent-dot[data-agent="meta"]     { background: var(--agent-meta); }
+.agent-dot[data-agent="comms"]    { background: var(--agent-comms); }
+.agent-dot[data-agent="content"]  { background: var(--agent-content); }
+.agent-dot[data-agent="ops"]      { background: var(--agent-ops); }
+.agent-dot[data-agent="research"] { background: var(--agent-research); }
+
+.agent-name[data-agent="main"]     { color: var(--agent-main); }
+.agent-name[data-agent="meta"]     { color: var(--agent-meta); }
+.agent-name[data-agent="comms"]    { color: var(--agent-comms); }
+.agent-name[data-agent="content"]  { color: var(--agent-content); }
+.agent-name[data-agent="ops"]      { color: var(--agent-ops); }
+.agent-name[data-agent="research"] { color: var(--agent-research); }
+
+.agent-row[data-agent="main"]     { background: var(--agent-main-tint); }
+.agent-row[data-agent="meta"]     { background: var(--agent-meta-tint); }
+.agent-row[data-agent="comms"]    { background: var(--agent-comms-tint); }
+.agent-row[data-agent="content"]  { background: var(--agent-content-tint); }
+.agent-row[data-agent="ops"]      { background: var(--agent-ops-tint); }
+.agent-row[data-agent="research"] { background: var(--agent-research-tint); }
+
+/* ---- Common chips / pills ---------------------------------------- */
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 9px;
+  font-size: var(--fs-xs);
+  font-family: var(--font-mono);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  background: var(--panel-2);
+  border: 1px solid var(--border-2);
+  border-radius: 999px;
+  color: var(--muted);
+}
+.chip.ok   { color: var(--ok);   border-color: rgba(61,220,151,.3); }
+.chip.warn { color: var(--warn); border-color: rgba(245,176,65,.3); }
+.chip.err  { color: var(--err);  border-color: rgba(255,107,107,.3); }
+.chip.live { color: var(--accent-2); border-color: rgba(179,136,255,.3); animation: pulse-glow 2s var(--ease-out) infinite; }
+
+@keyframes pulse-glow {
+  0%,100% { box-shadow: 0 0 0 0 rgba(179,136,255,0.3); }
+  50%     { box-shadow: 0 0 0 6px rgba(179,136,255,0);  }
+}
+
+/* ---- Tab strip (Importance / Salience / Recent etc) -------------- */
+.tabs {
+  display: inline-flex;
+  background: var(--panel-2);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius);
+  padding: 3px;
+  gap: 2px;
+}
+.tabs .tab {
+  padding: 6px 14px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  border-radius: calc(var(--radius) - 2px);
+  cursor: pointer;
+  transition: color var(--dur-fast), background var(--dur-fast);
+}
+.tabs .tab:hover { color: var(--text); }
+.tabs .tab.active {
+  color: var(--text);
+  background: var(--panel-3);
+  box-shadow: inset 0 0 0 1px var(--border-3);
+}
+
+/* ---- Privacy / blur mode ---------------------------------------- */
+/* Toggle by adding `.blurred` to <body>. Hover any blurred element to reveal. */
+body.blurred .private,
+body.blurred .private * {
+  filter: blur(5px);
+  transition: filter var(--dur) var(--ease-out);
+  user-select: none;
+}
+body.blurred .private:hover,
+body.blurred .private:hover * {
+  filter: blur(0);
+}
