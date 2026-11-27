@@ -14,3 +14,9 @@ dist/
 # Sandbox-only / local development artifacts
 store/test.txt
 .venv/
+
+# Added by daily-repo-improvement
+build/
+npm-debug.log*
+venv/
+.pytest_cache/
